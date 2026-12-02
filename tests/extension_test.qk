@@ -1,0 +1,59 @@
+// The extension's side: the IDE's initialize, a command run (its result,
+// an error), the events handed to their handlers, answers kept.
+use test
+use extension
+
+define _new() -> List {
+    sent := []
+    ext := extension.Extension()
+    ext.capture(sent)
+    return [ext, sent]
+}
+
+define test_initialize_and_commands() -> void {
+    got := _new()
+    ext: extension.Extension = got[0]
+    sent: List = got[1]
+    started := []
+    ext.on_start = fn() { started.append(ext.folder) }
+    ext.command("hello.say", fn(args) { return "hi " + String(args) })
+    ext.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"folder": "/work", "path": "/ext/hello", "ide_version": "0.1.0", "settings": {"a": 1}}})
+    test.assert_eq(ext.folder, "/work")
+    test.assert_eq(ext.path, "/ext/hello")
+    test.assert_eq(started, ["/work"])
+    first: Map = sent[0]
+    test.assert_eq(first["id"], 1)
+    r: Map = first["result"]
+    test.assert_eq(r["commands"], ["hello.say"])
+    ext.handle({"jsonrpc": "2.0", "id": 2, "method": "command/run", "params": {"id": "hello.say", "args": "you"}})
+    second: Map = sent[1]
+    test.assert_eq(second["result"], "hi you")
+    ext.handle({"jsonrpc": "2.0", "id": 3, "method": "command/run", "params": {"id": "nope"}})
+    third: Map = sent[2]
+    e: Map = third["error"]
+    test.assert_eq(e["message"], "no command nope")
+}
+
+define test_events_and_answers() -> void {
+    got := _new()
+    ext: extension.Extension = got[0]
+    sent: List = got[1]
+    saved := []
+    ext.on("editor/saved", fn(p) {
+        m: Map = p
+        saved.append(m["path"])
+    })
+    ext.on("editor/saved", fn(p) { throw RuntimeError("a broken handler") })     // (the others still run)
+    ext.handle({"jsonrpc": "2.0", "method": "editor/saved", "params": {"path": "/work/a.qk"}})
+    ext.handle({"jsonrpc": "2.0", "method": "editor/opened", "params": {"path": "/work/b.qk"}})     // (nobody listens)
+    test.assert_eq(saved, ["/work/a.qk"])
+    test.assert_eq(sent.length(), 0)                                             // (notifications: no answer)
+    ext.handle({"jsonrpc": "2.0", "id": 7, "result": {"path": "/work/a.qk"}})    // (an answer to a request)
+    test.assert_true(ext._answers.has("7"))
+    ext.message("done")
+    m: Map = sent[0]
+    test.assert_eq(m["method"], "ide/message")
+    ext.handle({"jsonrpc": "2.0", "method": "exit"})
+    test.assert_true(ext._done)
+}

@@ -1,0 +1,17 @@
+# An extension for Quirk IDE: copy this folder into ~/.quirk-ide/extensions
+# (or a project's .quirk-ide/extensions), then Extensions: Restart All.
+name = "hello"
+display_name = "Hello"
+version = "0.1.0"
+description = "Says hello, counts the selection's words, logs each save"
+main = "main.qk"            # run as: quirk run main.qk (in this folder)
+
+[[commands]]
+id = "hello.say"
+title = "Hello: Say Hello"
+
+[[commands]]
+id = "hello.words"
+title = "Hello: Count Words in Selection"
+keys = "Ctrl+Alt+W"
+when = "editor"

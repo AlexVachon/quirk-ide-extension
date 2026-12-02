@@ -1,0 +1,8 @@
+name          = "extension"
+version       = "0.1.0"
+description   = "Write a Quirk IDE extension: a program the IDE runs, its commands in the palette, told what happens to files, asking the IDE to open files, show diffs, run terminals."
+license       = "MIT"
+repository    = "github.com/AlexVachon/quirk-ide-extension"
+quirk-version = ">=7.91.0"
+
+[deps]

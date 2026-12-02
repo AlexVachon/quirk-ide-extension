@@ -1,0 +1,37 @@
+// A small Quirk IDE extension: a greeting, the selection's words counted,
+// each save logged (its OUTPUT channel: "Extension: Hello").
+use extension
+
+ext := extension.Extension()
+
+ext.on_start = fn() {
+    ext.log("started for " + ext.folder)
+}
+
+ext.command("hello.say", fn(args) {
+    name := ext.ask("Your name?", "")
+    if name == null { return null }
+    ext.message("Hello, " + name + "!")
+    return name
+})
+
+ext.command("hello.words", fn(args) {
+    ed := ext.current()
+    if ed == null {
+        ext.message("No file open")
+        return 0
+    }
+    text := String(ed["text"])
+    count := 0
+    for w in text.replace("\n", " ").split(" ") {
+        if String(w).trim() != "" { count = count + 1 }
+    }
+    ext.message(String(count) + (count == 1 ? " word" : " words") + " selected")
+    return count
+})
+
+ext.on("editor/saved", fn(p) {
+    ext.log("saved " + String(p["path"]))
+})
+
+ext.run()

@@ -1,0 +1,145 @@
+# extension
+
+Write extensions for [Quirk IDE](https://github.com/AlexVachon/quirk-ide) in
+[Quirk](https://github.com/AlexVachon/quirk). An extension is a program the
+IDE runs. It talks JSON-RPC over stdin / stdout, the way a language server
+does. It can:
+
+- add commands, which show up in the palette and can have keys;
+- hear what happens: a file opened, saved, closed or edited, the selection,
+  git;
+- ask the IDE to do things: open a file, read or edit its text, show a diff,
+  run a program in a terminal tab, ask for a line of text or a pick from a
+  list.
+
+```quirk
+use extension
+
+ext := extension.Extension()
+
+ext.command("hello.say", fn(args) {
+    name := ext.ask("Your name?")
+    if name != null { ext.message("Hello, " + name + "!") }
+})
+
+ext.on("editor/saved", fn(p) { ext.log("saved " + String(p["path"])) })
+
+ext.run()
+```
+
+## The manifest: extension.toml
+
+The IDE looks for extensions in two places:
+
+- `~/.quirk-ide/extensions/<folder>` for every project;
+- the open folder's `.quirk-ide/extensions/<folder>` for that project only.
+  If both have one with the same name, the project's wins.
+
+```toml
+name = "hello"                       # its id (settings: "extensions.hello.*")
+display_name = "Hello"
+version = "0.1.0"
+description = "Says hello"
+main = "main.qk"                     # run as `quirk run main.qk` in this folder
+# command = ["python3", "ext.py"]    # or any program, instead of main
+# where = "workspace"                # run where the folder is (its WSL distro)
+
+[[commands]]
+id = "hello.say"
+title = "Hello: Say Hello"
+keys = "Ctrl+Alt+H"                  # optional
+when = "editor"                      # optional: where the keys work
+```
+
+If the extension isn't running when one of its commands is run, the IDE
+starts it first. The EXTENSIONS view (Ctrl+Shift+X) shows how each extension
+is doing. From there you can turn one on or off, restart it, open its log
+(its OUTPUT channel, which also gets its stderr) or open its manifest. After
+adding an extension or changing a manifest, run
+**Extensions: Restart All Extensions**.
+
+[examples/hello](examples/hello) is a complete extension. Copy the folder into
+`~/.quirk-ide/extensions` to try it.
+
+## API
+
+`Extension()` is the extension's side of the IDE.
+
+The fields set at initialize are `folder` (the IDE's open folder), `path`
+(the extension's own folder), `ide_version` and `settings` (the user's
+`extensions.<name>.*` settings, without the prefix). `on_start()` is called
+once they're known.
+
+Lines and columns count from 0.
+
+| | |
+|---|---|
+| `command(id, run)` | `run(args)` for command `id`; what it returns is the command's result |
+| `on(method, handler)` | `handler(params)` when the IDE says `method` happened (below) |
+| `every(ms, action)` | `action()` every `ms` milliseconds while it runs |
+| `run()` | serve the IDE until it says exit, or stdin closes |
+| `message(text)` | a line in the IDE's status bar |
+| `log(text)` | a line in the extension's OUTPUT channel |
+| `open(path, line=-1, col=0)` | open `path` in a tab, focused, at that place |
+| `current()` | the file shown: `{path, line, col, start, end, text, dirty}` (`text`: what's selected), or null |
+| `editors()` | the open files: `[{path, dirty, current}]` |
+| `text(path)` | the text of `path`: the editor's, unsaved changes included, else the file's |
+| `edit(path, start, end, text)` | replace `[start, end)` (`[line, col]` each) with `text`, as one undo step |
+| `save(path)` | save `path`'s editor |
+| `run_command(id)` | run one of the IDE's commands (`"save_all"`…) |
+| `ask(prompt, value="")` | a line of text, or null if cancelled |
+| `pick(placeholder, items)` | an item's index (`items`: labels, or `[label, detail]`), or -1 if cancelled |
+| `terminal(title, command, cwd="", env={})` | run `command` in a terminal tab of its own |
+| `problems(path="")` | the Problems: `{path, line, col, severity, message}`; `""` returns every file's |
+| `diff(title, left, right)` | two texts side by side in a diff tab |
+
+Every request waits for the IDE's answer. Anything the IDE sends meanwhile is
+still handled. A request throws a `RuntimeError` when the IDE answers with an
+error.
+
+### Events
+
+These are the `method` names you pass to `on`:
+
+| method | params |
+|---|---|
+| `editor/opened`, `editor/saved`, `editor/closed` | `{path}` |
+| `editor/changed` | `{path}`, sent once typing pauses (500 ms) |
+| `editor/selection` | `{path, start, end, text}`, sent once the cursor rests (300 ms) |
+| `folder/changed` | `{folder}` |
+| `git/changed` | `{}` |
+
+### The protocol
+
+You can write an extension in any language. Messages use LSP framing:
+`Content-Length: n\r\n\r\n` followed by the JSON body.
+
+The IDE sends these requests:
+
+- `initialize`: `{folder, path, ide_version, settings}`. Answer with
+  `{commands: [...]}`.
+- `command/run`: `{id, args}`.
+- `shutdown`.
+
+It also sends the `exit` notification, plus the events above.
+
+The extension can send these requests, each named after one of the calls in
+the API table:
+
+- `editor/open`, `editor/current`, `editor/list`, `editor/text`,
+  `editor/edit`, `editor/save`;
+- `commands/run`;
+- `input/ask`, `input/pick`;
+- `terminal/open`;
+- `problems/list`;
+- `diff/show`.
+
+It can also send the notifications `ide/message` and `ide/log`.
+[tests/fake_extension.py](https://github.com/AlexVachon/quirk-ide/blob/main/tests/fake_extension.py)
+in the IDE is a Python example.
+
+## Testing
+
+`capture(sent)` sends the extension's messages into the `sent` list instead
+of stdout. `handle(message)` gives it one message as if the IDE had sent it.
+See [tests/extension_test.qk](tests/extension_test.qk).

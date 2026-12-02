@@ -1,0 +1,337 @@
+---
+Write a Quirk IDE extension: a program the IDE runs (its
+`extension.toml` says how), talking JSON-RPC over stdin / stdout as a
+language server does. It adds commands (listed in the manifest: the
+palette, keys), hears what happens (a file opened, saved, the
+selection...), and asks the IDE to do things — open a file, read the
+current selection, edit a file, show a diff, run a program in a terminal
+tab, ask for a line of text. Lines and columns count from 0.
+
+@example
+use extension
+
+ext := extension.Extension()
+ext.command("hello.say", fn(args) {
+    ed := ext.current()
+    ext.message("Hello from " + (ed != null ? String(ed["path"]) : "nowhere"))
+})
+ext.on("editor/saved", fn(p) { ext.log("saved " + String(p["path"])) })
+ext.run()
+---
+
+use sys
+use process
+use lsp
+
+---
+An extension's side of the IDE: `command(id, run)` for its commands,
+`on(method, handler)` for what the IDE says happened, `every(ms, action)`
+for work of its own, then `run()` until the IDE stops it. The requests
+(`current()`, `open(...)`, `ask(...)`) wait for the IDE's answer — what
+it says meanwhile is still handled.
+---
+struct Extension {
+    folder: String           // the IDE's open folder (once initialized)
+    path: String             // this extension's own folder
+    ide_version: String
+    settings: Map            // the user's settings ("extensions.<name>.*" ones: the extension's)
+    on_start: Callable       // on_start(): initialized (folder, path, settings known)
+    _commands: Map           // id -> run(args)
+    _handlers: Map           // method -> [handler(params)]
+    _timers: List            // [ms, next due (ticks), action]
+    _reader: lsp.Reader
+    _answers: Map            // String(id) -> [result, error]
+    _next_id: Int
+    _done: Bool
+    _out: Any                // where messages go (stdout; tests: a List)
+    _in_open: Bool
+
+    define __init(self) -> void {
+        self.folder = ""
+        self.path = ""
+        self.ide_version = ""
+        self.settings = {}
+        self.on_start = null
+        self._commands = {}
+        self._handlers = {}
+        self._timers = []
+        self._reader = lsp.Reader()
+        self._answers = {}
+        self._next_id = 1
+        self._done = false
+        self._out = null
+        self._in_open = true
+    }
+
+    --- Run `run(args)` for command `id` (the manifest lists it: its title, keys); what it returns goes back to the caller. ---
+    define command(self, id: String, run: Callable) -> void {
+        self._commands[id] = run
+    }
+
+    ---
+    Call `handler(params)` when the IDE says `method` happened:
+    "editor/opened", "editor/saved", "editor/closed" ({path}),
+    "editor/changed" ({path}: once typing pauses), "editor/selection"
+    ({path, start, end, text}: once the cursor rests), "folder/changed"
+    ({folder}), "git/changed" ({}).
+    ---
+    define on(self, method: String, handler: Callable) -> void {
+        if not self._handlers.has(method) { self._handlers[method] = [] }
+        hs: List = self._handlers[method]
+        hs.append(handler)
+    }
+
+    --- Call `action()` every `ms` milliseconds while it runs (its own work: a socket polled...). ---
+    define every(self, ms: Int, action: Callable) -> void {
+        self._timers.append([ms, sys.now_ms() + ms, action])
+    }
+
+    --- Serve the IDE until it says "exit" (or goes away). The exit code. ---
+    define run(self) -> Int {
+        sys.stdout().set_binary()
+        while not self._done {
+            if not self._pump() {
+                if not self._in_open { break }
+                self._tick()
+                sys.sleep(self._timers.length() > 0 ? 5 : 10)
+            }
+        }
+        return 0
+    }
+
+    // ----- what the IDE is asked -----
+
+    --- A line in the IDE's status bar. ---
+    define message(self, text: String) -> void {
+        self.notify("ide/message", {"text": text})
+    }
+
+    --- A line in the extension's OUTPUT channel (stderr goes there too). ---
+    define log(self, text: String) -> void {
+        self.notify("ide/log", {"text": text})
+    }
+
+    --- Open `path` (at `line`, `col`; -1: where it was) in a tab, focused. ---
+    define open(self, path: String, line: Int = -1, col: Int = 0) -> Bool {
+        return Bool(self.request("editor/open", {"path": path, "line": line, "col": col}))
+    }
+
+    ---
+    The file shown ({path, line, col, start, end, text, dirty} — `start` /
+    `end` the selection's [line, col], `text` what's selected), or null when
+    there's none.
+    ---
+    define current(self) -> Map {
+        got := self.request("editor/current", {})
+        if got == null { return null }
+        m: Map = got
+        return m
+    }
+
+    --- The open files: [{path, dirty, current}] each. ---
+    define editors(self) -> List {
+        got: List = self.request("editor/list", {})
+        return got
+    }
+
+    --- `path`'s text: the open editor's (unsaved changes too), else the file's; null when there's none. ---
+    define text(self, path: String) -> String {
+        got := self.request("editor/text", {"path": path})
+        return got == null ? null : String(got)
+    }
+
+    --- Replace [start, end) ([line, col] each) of `path` with `text` — in its editor (opened if it isn't), one undo step. ---
+    define edit(self, path: String, start: List, end: List, text: String) -> Bool {
+        return Bool(self.request("editor/edit", {"path": path, "start": start, "end": end, "text": text}))
+    }
+
+    --- Save `path`'s editor. False when it isn't open. ---
+    define save(self, path: String) -> Bool {
+        return Bool(self.request("editor/save", {"path": path}))
+    }
+
+    --- Run one of the IDE's commands (its id: "save_all", "testing.run_all"...). False if there's no such command. ---
+    define run_command(self, id: String) -> Bool {
+        return Bool(self.request("commands/run", {"id": id}))
+    }
+
+    --- Ask for a line of text (`prompt` says what; `value` to start with): it, or null if cancelled. ---
+    define ask(self, prompt: String, value: String = "") -> String {
+        got := self.request("input/ask", {"prompt": prompt, "value": value})
+        return got == null ? null : String(got)
+    }
+
+    --- Pick one of `items` (labels, or [label, detail] each): its index, or -1 if cancelled. ---
+    define pick(self, placeholder: String, items: List) -> Int {
+        rows := []
+        for x in items {
+            if type(x) == "List" {
+                r: List = x
+                rows.append([String(r[0]), r.length() > 1 ? String(r[1]) : ""])
+            } else {
+                rows.append([String(x), ""])
+            }
+        }
+        return Int(self.request("input/pick", {"placeholder": placeholder, "items": rows}))
+    }
+
+    --- Run `command` in a terminal tab of its own titled `title` (`cwd` "": the folder; `env` added). Its id. ---
+    define terminal(self, title: String, command: List, cwd: String = "", env: Map = {}) -> Int {
+        return Int(self.request("terminal/open", {"title": title, "command": command, "cwd": cwd, "env": env}))
+    }
+
+    --- The Problems ({path, line, col, severity, message} each) of `path` ("": every file's). ---
+    define problems(self, path: String = "") -> List {
+        got: List = self.request("problems/list", {"path": path})
+        return got
+    }
+
+    --- Show `left` beside `right` (texts) in a diff tab titled `title`. ---
+    define diff(self, title: String, left: String, right: String) -> Bool {
+        return Bool(self.request("diff/show", {"title": title, "left": left, "right": right}))
+    }
+
+    // ----- the wire -----
+
+    ---
+    Ask the IDE `method` and wait for its answer (what else it says
+    meanwhile is handled); throws a RuntimeError with the IDE's message
+    when it answers with an error, or when it went away.
+    ---
+    define request(self, method: String, params: Any) -> Any {
+        id := self._next_id
+        self._next_id = id + 1
+        self._send({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+        key := String(id)
+        while not self._answers.has(key) {
+            if not self._pump() {
+                if not self._in_open { throw RuntimeError("extension: the IDE went away (asking " + method + ")") }
+                sys.sleep(2)
+            }
+        }
+        got: List = self._answers[key]
+        self._answers.remove(key)
+        if got[1] != null {
+            e: Map = got[1]
+            throw RuntimeError(method + ": " + String(e.has("message") ? e["message"] : "failed"))
+        }
+        return got[0]
+    }
+
+    --- Tell the IDE something (no answer). ---
+    define notify(self, method: String, params: Any) -> void {
+        self._send({"jsonrpc": "2.0", "method": method, "params": params})
+    }
+
+    ---
+    One message from the IDE (`run` and `request` call it; tests can):
+    an answer kept for its request, a request answered, a notification
+    handed to its handlers.
+    ---
+    define handle(self, m: Map) -> void {
+        method := m.has("method") ? String(m["method"]) : ""
+        params := m.has("params") ? m["params"] : null
+        if method == "" {
+            if m.has("id") { self._answers[String(m["id"])] = [m.has("result") ? m["result"] : null, m.has("error") ? m["error"] : null] }
+            return
+        }
+        if not m.has("id") {
+            if method == "exit" {
+                self._done = true
+                return
+            }
+            self._tell(method, params)
+            return
+        }
+        id := m["id"]
+        try {
+            result := self._answer(method, params)
+            self._send({"jsonrpc": "2.0", "id": id, "result": result})
+        } catch (e: Exception) {
+            sys.stderr().write("extension: " + method + ": " + e.message + "\n")
+            self._send({"jsonrpc": "2.0", "id": id, "error": {"code": -32603, "message": e.message}})
+        }
+    }
+
+    // A request of the IDE's: its result.
+    define _answer(self, method: String, params: Any) -> Any {
+        p: Map = params != null and type(params) == "Map" ? params : {}
+        if method == "initialize" {
+            self.folder = p.has("folder") ? String(p["folder"]) : ""
+            self.path = p.has("path") ? String(p["path"]) : ""
+            self.ide_version = p.has("ide_version") ? String(p["ide_version"]) : ""
+            if p.has("settings") and type(p["settings"]) == "Map" { self.settings = p["settings"] }
+            if self.on_start != null { self.on_start() }
+            return {"commands": self._commands.keys()}
+        }
+        if method == "command/run" {
+            id := p.has("id") ? String(p["id"]) : ""
+            if not self._commands.has(id) { throw RuntimeError("no command " + id) }
+            run: Callable = self._commands[id]
+            return run(p.has("args") ? p["args"] : null)
+        }
+        if method == "shutdown" { return null }
+        throw RuntimeError("no such method: " + method)
+    }
+
+    define _tell(self, method: String, params: Any) -> void {
+        if not self._handlers.has(method) { return }
+        for h in self._handlers[method] as List {
+            f: Callable = h
+            try {
+                f(params)
+            } catch (e: Exception) {
+                sys.stderr().write("extension: " + method + ": " + e.message + "\n")
+            }
+        }
+    }
+
+    // What has come on stdin, handled; false when nothing had.
+    define _pump(self) -> Bool {
+        if not self._in_open { return false }
+        r := process.read_now_raw(0, 65536)
+        text: String = r[0]
+        open: Int = r[1]
+        if open == 0 { self._in_open = false }
+        if text == "" { return false }
+        self._reader.feed(text)
+        m := self._reader.next()
+        while m != null and not self._done {
+            self.handle(m)
+            m = self._reader.next()
+        }
+        return true
+    }
+
+    // The timers due: run.
+    define _tick(self) -> void {
+        now := sys.now_ms()
+        for x in self._timers {
+            t: List = x
+            if now >= Int(t[1]) {
+                t[1] = now + Int(t[0])
+                f: Callable = t[2]
+                try {
+                    f()
+                } catch (e: Exception) {
+                    sys.stderr().write("extension: a timer: " + e.message + "\n")
+                }
+            }
+        }
+    }
+
+    define _send(self, message: Map) -> void {
+        if self._out != null {
+            sent: List = self._out
+            sent.append(message)
+            return
+        }
+        out := sys.stdout()
+        out.write(lsp.encode_message(message))
+    }
+
+    --- Tests: what it sends goes into `sent` (a List of messages), not stdout. ---
+    define capture(self, sent: List) -> void {
+        self._out = sent
+    }
+}
