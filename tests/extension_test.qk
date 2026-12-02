@@ -57,3 +57,36 @@ define test_events_and_answers() -> void {
     ext.handle({"jsonrpc": "2.0", "method": "exit"})
     test.assert_true(ext._done)
 }
+
+// 0.2.0: request_later's answer to its callback; review's accepted / rejected; on_stop once.
+define test_later_review_and_stop() -> void {
+    got := _new()
+    ext: extension.Extension = got[0]
+    sent: List = got[1]
+    answers := []
+    ext.request_later("editor/current", {}, fn(result, error) { answers.append([result, error]) })
+    first: Map = sent[0]
+    test.assert_eq(first["method"], "editor/current")
+    ext.handle({"jsonrpc": "2.0", "id": first["id"], "result": {"path": "/a"}})
+    test.assert_eq(answers.length(), 1)
+    test.assert_false(ext._answers.has(String(first["id"])))
+    decided := []
+    ext.review("a.qk (proposed)", "/a.qk", "old\n", "new\n", fn(ok, text) { decided.append([ok, text]) })
+    second: Map = sent[1]
+    test.assert_eq(second["method"], "diff/review")
+    p: Map = second["params"]
+    test.assert_eq(p["right"], "new\n")
+    ext.handle({"jsonrpc": "2.0", "id": second["id"], "result": {"accepted": true, "text": "new!\n"}})
+    test.assert_eq(decided, [[true, "new!\n"]])
+    ext.review("b", "/b", "", "x", fn(ok, text) { decided.append([ok, text]) })
+    third: Map = sent[2]
+    ext.handle({"jsonrpc": "2.0", "id": third["id"], "error": {"code": 1, "message": "closed"}})
+    test.assert_eq(decided.length(), 2)
+    last: List = decided[1]
+    test.assert_false(Bool(last[0]))
+    stops := []
+    ext.on_stop = fn() { stops.append(1) }
+    ext.handle({"jsonrpc": "2.0", "id": 9, "method": "shutdown"})
+    ext.handle({"jsonrpc": "2.0", "method": "exit"})
+    test.assert_eq(stops.length(), 1)
+}

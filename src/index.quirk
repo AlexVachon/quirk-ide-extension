@@ -36,11 +36,14 @@ struct Extension {
     ide_version: String
     settings: Map            // the user's settings ("extensions.<name>.*" ones: the extension's)
     on_start: Callable       // on_start(): initialized (folder, path, settings known)
+    on_stop: Callable        // on_stop(): the IDE stops it (shutdown, exit, or gone) — its own clean-up
     _commands: Map           // id -> run(args)
     _handlers: Map           // method -> [handler(params)]
     _timers: List            // [ms, next due (ticks), action]
     _reader: lsp.Reader
     _answers: Map            // String(id) -> [result, error]
+    _later: Map              // String(id) -> on_answer(result, error) (request_later's)
+    _stopped: Bool
     _next_id: Int
     _done: Bool
     _out: Any                // where messages go (stdout; tests: a List)
@@ -52,11 +55,14 @@ struct Extension {
         self.ide_version = ""
         self.settings = {}
         self.on_start = null
+        self.on_stop = null
         self._commands = {}
         self._handlers = {}
         self._timers = []
         self._reader = lsp.Reader()
         self._answers = {}
+        self._later = {}
+        self._stopped = false
         self._next_id = 1
         self._done = false
         self._out = null
@@ -90,13 +96,25 @@ struct Extension {
     define run(self) -> Int {
         sys.stdout().set_binary()
         while not self._done {
-            if not self._pump() {
-                if not self._in_open { break }
-                self._tick()
-                sys.sleep(self._timers.length() > 0 ? 5 : 10)
-            }
+            busy := self._pump()
+            if not busy and not self._in_open { break }
+            self._tick()
+            if not busy { sys.sleep(self._timers.length() > 0 ? 5 : 10) }
         }
+        self._stop()
         return 0
+    }
+
+    // on_stop, once.
+    define _stop(self) -> void {
+        if self._stopped { return }
+        self._stopped = true
+        if self.on_stop == null { return }
+        try {
+            self.on_stop()
+        } catch (e: Exception) {
+            sys.stderr().write("extension: on_stop: " + e.message + "\n")
+        }
     }
 
     // ----- what the IDE is asked -----
@@ -191,6 +209,35 @@ struct Extension {
         return Bool(self.request("diff/show", {"title": title, "left": left, "right": right}))
     }
 
+    ---
+    Propose a change to `path`: `left` (what it is) beside `right` (what
+    it would be: editable) in a diff tab titled `title`, with Accept and
+    Reject. Doesn't wait: `on_done(accepted, text)` once the user decides
+    — accepted (Accept, or saved: `text` the right side as it was then)
+    or not (Reject, the tab closed, `close_diff`). Nothing is written:
+    that's the caller's to do.
+    ---
+    define review(self, title: String, path: String, left: String, right: String, on_done: Callable) -> void {
+        self.request_later("diff/review", {"title": title, "path": path, "left": left, "right": right}, fn(result, error) {
+            if error != null or result == null {
+                on_done(false, "")
+                return
+            }
+            r: Map = result
+            on_done(Bool(r["accepted"]), r.has("text") ? String(r["text"]) : "")
+        })
+    }
+
+    --- Close the diff tabs titled `title` (a review among them: rejected). Whether there was one. ---
+    define close_diff(self, title: String) -> Bool {
+        return Bool(self.request("diff/close", {"title": title}))
+    }
+
+    --- Close every diff tab extensions opened (reviews: rejected). How many. ---
+    define close_diffs(self) -> Int {
+        return Int(self.request("diff/close_all", {}))
+    }
+
     // ----- the wire -----
 
     ---
@@ -218,6 +265,17 @@ struct Extension {
         return got[0]
     }
 
+    ---
+    Ask the IDE `method` without waiting: `on_answer(result, error)` when
+    it answers (from `run`'s loop, or a `request` waiting meanwhile).
+    ---
+    define request_later(self, method: String, params: Any, on_answer: Callable) -> void {
+        id := self._next_id
+        self._next_id = id + 1
+        self._later[String(id)] = on_answer
+        self._send({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+    }
+
     --- Tell the IDE something (no answer). ---
     define notify(self, method: String, params: Any) -> void {
         self._send({"jsonrpc": "2.0", "method": method, "params": params})
@@ -232,12 +290,27 @@ struct Extension {
         method := m.has("method") ? String(m["method"]) : ""
         params := m.has("params") ? m["params"] : null
         if method == "" {
-            if m.has("id") { self._answers[String(m["id"])] = [m.has("result") ? m["result"] : null, m.has("error") ? m["error"] : null] }
+            if not m.has("id") { return }
+            key := String(m["id"])
+            result := m.has("result") ? m["result"] : null
+            error := m.has("error") ? m["error"] : null
+            if self._later.has(key) {
+                f: Callable = self._later[key]
+                self._later.remove(key)
+                try {
+                    f(result, error)
+                } catch (e: Exception) {
+                    sys.stderr().write("extension: an answer: " + e.message + "\n")
+                }
+            } else {
+                self._answers[key] = [result, error]
+            }
             return
         }
         if not m.has("id") {
             if method == "exit" {
                 self._done = true
+                self._stop()
                 return
             }
             self._tell(method, params)
@@ -270,7 +343,10 @@ struct Extension {
             run: Callable = self._commands[id]
             return run(p.has("args") ? p["args"] : null)
         }
-        if method == "shutdown" { return null }
+        if method == "shutdown" {
+            self._stop()
+            return null
+        }
         throw RuntimeError("no such method: " + method)
     }
 

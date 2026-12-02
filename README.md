@@ -68,7 +68,8 @@ adding an extension or changing a manifest, run
 The fields set at initialize are `folder` (the IDE's open folder), `path`
 (the extension's own folder), `ide_version` and `settings` (the user's
 `extensions.<name>.*` settings, without the prefix). `on_start()` is called
-once they're known.
+once they're known. `on_stop()` is called when the IDE stops it (shutdown,
+exit, or stdin closed), for clean-up of its own.
 
 Lines and columns count from 0.
 
@@ -92,6 +93,9 @@ Lines and columns count from 0.
 | `terminal(title, command, cwd="", env={})` | run `command` in a terminal tab of its own |
 | `problems(path="")` | the Problems: `{path, line, col, severity, message}`; `""` returns every file's |
 | `diff(title, left, right)` | two texts side by side in a diff tab |
+| `review(title, path, left, right, on_done)` | propose a change: a diff tab with Accept and Reject, the right side editable. Doesn't wait: `on_done(accepted, text)` once the user decides; Ctrl+S on it also accepts. Nothing is written for you |
+| `close_diff(title)`, `close_diffs()` | close diff tabs (a review closed this way is rejected) |
+| `request_later(method, params, on_answer)` | a request that doesn't wait: `on_answer(result, error)` |
 
 Every request waits for the IDE's answer. Anything the IDE sends meanwhile is
 still handled. A request throws a `RuntimeError` when the IDE answers with an
@@ -132,7 +136,8 @@ the API table:
 - `input/ask`, `input/pick`;
 - `terminal/open`;
 - `problems/list`;
-- `diff/show`.
+- `diff/show`, `diff/review` (answered `{accepted, text}` once the user
+  decides), `diff/close`, `diff/close_all`.
 
 It can also send the notifications `ide/message` and `ide/log`.
 [tests/fake_extension.py](https://github.com/AlexVachon/quirk-ide/blob/main/tests/fake_extension.py)
