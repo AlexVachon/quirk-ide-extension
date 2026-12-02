@@ -49,6 +49,8 @@ id = "hello.say"
 title = "Hello: Say Hello"
 keys = "Ctrl+Alt+H"                  # optional
 when = "editor"                      # optional: where the keys work
+menu = "editor/title"                # optional: also a button at the right end of the editor tabs' row
+icon = "icon.png"                    # the button's image (PNG, relative to this folder); none: the title's first letter
 ```
 
 If the extension isn't running when one of its commands is run, the IDE
