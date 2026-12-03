@@ -134,7 +134,7 @@ events apart, a `key`. The IDE lays them out by the tab's width (text wraps):
 | `markdown` | `text`: paragraphs, lists, `` `code` ``, `**bold**`, fenced code blocks |
 | `box` | `child` or `children`, `background`, `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble) |
 | `button` | `text` or `spans`, `icon` (an image's path), `tooltip`, `style`: `"primary"` or `"ghost"` |
-| `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click) |
+| `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click); `mentions: true`: typing `@` lists the open folder's files (fuzzy), Tab or Enter puts `@path ` in; patched with `insert: "text"`, the text goes in at the cursor and the input is focused |
 | `spacer` | `size` |
 
 Colours are `"#rrggbb"` or the theme's: `text`, `muted`, `accent`, `error`,
