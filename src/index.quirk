@@ -263,7 +263,8 @@ struct Extension {
       (at its row's right: a chat bubble)}
     - "button" {text or spans, icon (an image's path), tooltip, style:
       "primary" | "ghost"} — clicked: {event "click"}
-    - "input" {placeholder, text, lines (its height in lines)} — Enter:
+    - "input" {placeholder, text, lines (its height in lines), completions:
+      [[name, description]] (typing "/" lists them)} — Enter:
       {event "submit", value}; Shift+Enter: a new line
     - "spacer" {size, expand}
 
