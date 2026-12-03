@@ -238,6 +238,77 @@ struct Extension {
         return Int(self.request("diff/close_all", {}))
     }
 
+    // ----- views: a tab of the extension's own (a chat, a form) -----
+
+    ---
+    Open the view `id` in a tab titled `title` — `beside`: in the editor
+    group to the right of the current file (made when there's none, as
+    VS Code's Open to the Side), else in the current group; open already:
+    shown. Then `view_set` what it shows. Whether it opened.
+    ---
+    define view_open(self, id: String, title: String, beside: Bool = true) -> Bool {
+        return Bool(self.request("view/open", {"id": id, "title": title, "beside": beside}))
+    }
+
+    ---
+    What view `id` shows: a tree of nodes, maps with a "kind" and an
+    optional "key" (to patch it, and in its events):
+
+    - "column", "row" {children, spacing, padding, expand, align: "end"
+      (a row's children at its right)}
+    - "scroll" {children, follow: kept at the bottom as it grows}
+    - "text" {text, color, weight, wrap} — or {spans: [{text, color}]}
+    - "markdown" {text}: paragraphs, `code`, **bold**, fenced code
+    - "box" {child, background, radius, padding, expand, align: "end"
+      (at its row's right: a chat bubble)}
+    - "button" {text or spans, icon (an image's path), tooltip, style:
+      "primary" | "ghost"} — clicked: {event "click"}
+    - "input" {placeholder, text, lines (its height in lines)} — Enter:
+      {event "submit", value}; Shift+Enter: a new line
+    - "spacer" {size, expand}
+
+    Colours: "#rrggbb", or the theme's "text", "muted", "accent",
+    "error", "warning", "success", "surface", "border".
+    ---
+    define view_set(self, id: String, root: Map) -> void {
+        self.notify("view/set", {"id": id, "root": root})
+    }
+
+    ---
+    Change the node `key` of view `id`: `props` merged into it (its
+    text...), `children` in place of its children, `append` after them.
+    ---
+    define view_patch(self, id: String, key: String, props: Map = null, children: List = null, append: List = null) -> void {
+        p := {"id": id, "key": key}
+        if props != null { p["props"] = props }
+        if children != null { p["children"] = children }
+        if append != null { p["append"] = append }
+        self.notify("view/patch", p)
+    }
+
+    --- The text in view `id`'s input `key` now ("" for none). ---
+    define view_value(self, id: String, key: String) -> String {
+        got := self.request("view/value", {"id": id, "key": key})
+        return got != null ? String(got) : ""
+    }
+
+    --- Close view `id`'s tab. ---
+    define view_close(self, id: String) -> void {
+        self.notify("view/close", {"id": id})
+    }
+
+    ---
+    Call `handler(event)` for what happens in view `id`: {key, event:
+    "click" | "submit", value} from its nodes, {event: "closed"} when its
+    tab is closed.
+    ---
+    define on_view(self, id: String, handler: Callable) -> void {
+        self.on("view/event", fn(p) {
+            m: Map = p
+            if String(m["id"]) == id { handler(m) }
+        })
+    }
+
     // ----- the wire -----
 
     ---

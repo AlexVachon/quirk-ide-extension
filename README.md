@@ -98,6 +98,12 @@ Lines and columns count from 0.
 | `review(title, path, left, right, on_done)` | propose a change: a diff tab with Accept and Reject, the right side editable. Doesn't wait: `on_done(accepted, text)` once the user decides; Ctrl+S on it also accepts. Nothing is written for you |
 | `close_diff(title)`, `close_diffs()` | close diff tabs (a review closed this way is rejected) |
 | `request_later(method, params, on_answer)` | a request that doesn't wait: `on_answer(result, error)` |
+| `view_open(id, title, beside=true)` | a tab of the extension's own (a chat, a form): `beside` opens it to the right of the current file, as VS Code's Open to the Side; open already: shown |
+| `view_set(id, root)` | what the view shows: a tree of nodes (below) |
+| `view_patch(id, key, props=null, children=null, append=null)` | change the node `key`: `props` merged in, `children` replaced, `append` added after them |
+| `view_value(id, key)` | the text in the view's input `key` now |
+| `view_close(id)` | close the view's tab |
+| `on_view(id, handler)` | `handler({key, event, value})` for what happens in the view: `"click"` (a button), `"submit"` (an input: Enter), `"closed"` (its tab) |
 
 Every request waits for the IDE's answer. Anything the IDE sends meanwhile is
 still handled. A request throws a `RuntimeError` when the IDE answers with an
@@ -114,6 +120,35 @@ These are the `method` names you pass to `on`:
 | `editor/selection` | `{path, start, end, text}`, sent once the cursor rests (300 ms) |
 | `folder/changed` | `{folder}` |
 | `git/changed` | `{}` |
+
+### Views
+
+A view's nodes are maps with a `kind` and, to patch them or to tell their
+events apart, a `key`. The IDE lays them out by the tab's width (text wraps):
+
+| kind | fields |
+|---|---|
+| `column`, `row` | `children`, `spacing`, `padding`, `expand`; a row's `align: "end"` puts its children at its right |
+| `scroll` | `children`; `follow`: kept at the bottom as it grows (a transcript) |
+| `text` | `text` (or `spans: [{text, color, weight}]`), `color`, `weight` |
+| `markdown` | `text`: paragraphs, lists, `` `code` ``, `**bold**`, fenced code blocks |
+| `box` | `child` or `children`, `background`, `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble) |
+| `button` | `text` or `spans`, `icon` (an image's path), `tooltip`, `style`: `"primary"` or `"ghost"` |
+| `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line |
+| `spacer` | `size` |
+
+Colours are `"#rrggbb"` or the theme's: `text`, `muted`, `accent`, `error`,
+`warning`, `success`, `surface`, `border`.
+
+```quirk
+ext.view_open("demo", "Demo")
+ext.view_set("demo", {"kind": "column", "children": [
+    {"kind": "scroll", "key": "log", "follow": true, "children": []},
+    {"kind": "input", "key": "say", "placeholder": "Say something"}]})
+ext.on_view("demo", fn(e) {
+    if e["event"] == "submit" { ext.view_patch("demo", "log", append=[{"kind": "markdown", "text": String(e["value"])}]) }
+})
+```
 
 ### The protocol
 
@@ -140,8 +175,10 @@ the API table:
 - `problems/list`;
 - `diff/show`, `diff/review` (answered `{accepted, text}` once the user
   decides), `diff/close`, `diff/close_all`.
+- `view/open`, `view/value`.
 
-It can also send the notifications `ide/message` and `ide/log`.
+It can also send the notifications `ide/message`, `ide/log`, `view/set`,
+`view/patch` and `view/close`; the IDE sends `view/event` back.
 [tests/fake_extension.py](https://github.com/AlexVachon/quirk-ide/blob/main/tests/fake_extension.py)
 in the IDE is a Python example.
 
