@@ -53,6 +53,22 @@ menu = "editor/title"                # optional: also a button at the right end 
 icon = "icon.png"                    # the button's image (PNG, relative to this folder); none: the title's first letter
 ```
 
+An extension can also bring languages and snippets: files the IDE reads,
+in the same formats as its own (`assets/languages/*.toml`, VS Code's
+snippets JSON). With only these, there's nothing to run (no `main`):
+
+```toml
+name = "go"
+display_name = "Go"
+version = "0.1.0"
+languages = ["languages/go.toml"]    # colours, comments, a language server, F5... (the IDE's README: Languages)
+snippets = ["snippets/go.json"]      # <language>.json: that language's
+```
+
+Its languages win over the IDE's built-in ones, and lose to the user's own
+(`~/.quirk-ide/languages`, the folder's `.quirk-ide/languages`). Turned off,
+they go.
+
 If the extension isn't running when one of its commands is run, the IDE
 starts it first. The EXTENSIONS view (Ctrl+Shift+X) shows how each extension
 is doing. From there you can turn one on or off, restart it, open its log
