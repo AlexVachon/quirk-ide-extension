@@ -76,7 +76,8 @@ is doing. From there you can turn one on or off, restart it, open its log
 adding an extension or changing a manifest, run
 **Extensions: Restart All Extensions**.
 
-[examples/hello](examples/hello) is a complete extension. Copy the folder into
+In the IDE, **Extensions: New Extension...** writes a new one to start
+from (a language, commands, or both). [examples/hello](examples/hello) is a complete extension. Copy the folder into
 `~/.quirk-ide/extensions` to try it.
 
 ## API
