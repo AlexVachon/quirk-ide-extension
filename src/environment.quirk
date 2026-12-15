@@ -1,0 +1,43 @@
+// extension: Extension — the folder's environments, as the IDE says them
+// (Select Interpreter / Select Environment): `environment` is
+// {"path": [folders first on PATH], "vars": {name: value}}, kept up to
+// date ("environment/changed"); `env()` makes a program's environment of it.
+
+from typing.primitives.string use { String }
+from typing.collections.list use { List }
+from typing.collections.map use { Map }
+use sys
+from .index use { Extension }
+
+extend Extension {
+    ---
+    The variables to run a program with so it finds the folder's python /
+    quirk (.venv's): `environment`'s vars, its folders before this
+    process's PATH, then `extra` (it wins). Empty when none is chosen
+    (plus `extra`).
+    ---
+    define env(self, extra: Map = Map()) -> Map {
+        out := Map()
+        vars: Map = self.environment.has("vars") ? self.environment["vars"] : Map()
+        for k in vars.keys() { out[String(k)] = String(vars[String(k)]) }
+        dirs: List = self.environment.has("path") ? self.environment["path"] : []
+        if dirs.length() > 0 {
+            sep := sys.platform() == "win32" ? ";" : ":"
+            parts := []
+            for d in dirs { parts.append(String(d)) }
+            now := sys.env("PATH")
+            if now != "" { parts.append(now) }
+            out["PATH"] = sep.join(parts)
+        }
+        for k in extra.keys() { out[String(k)] = extra[String(k)] }
+        return out
+    }
+
+    // What the IDE said ("environment" at initialize, "environment/changed").
+    define _set_environment(self, params: Any) -> void {
+        if params == null or type(params) != "Map" { return }
+        m: Map = params
+        self.environment = {"path": m.has("path") and type(m["path"]) == "List" ? m["path"] : [],
+                            "vars": m.has("vars") and type(m["vars"]) == "Map" ? m["vars"] : Map()}
+    }
+}

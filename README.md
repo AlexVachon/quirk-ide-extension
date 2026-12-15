@@ -86,7 +86,8 @@ from (a language, commands, or both). [examples/hello](examples/hello) is a comp
 
 The fields set at initialize are `folder` (the IDE's open folder), `path`
 (the extension's own folder), `ide_version` and `settings` (the user's
-`extensions.<name>.*` settings, without the prefix). `on_start()` is called
+`extensions.<name>.*` settings, without the prefix) and `environment` (the
+folder's chosen environments; see `env()`). `on_start()` is called
 once they're known. `on_stop()` is called when the IDE stops it (shutdown,
 exit, or stdin closed), for clean-up of its own.
 
@@ -100,6 +101,7 @@ Lines and columns count from 0.
 | `run()` | serve the IDE until it says exit, or stdin closes |
 | `message(text)` | a line in the IDE's status bar |
 | `log(text)` | a line in the extension's OUTPUT channel |
+| `env(extra={})` | the variables to run a program with so it uses the folder's chosen environments (Select Interpreter / Select Environment: `.venv`'s python, a Quirk venv's quirk): their variables (`VIRTUAL_ENV`, `QUIRK_HOME`), their `bin` folders before `PATH`, then `extra`. `{}` (plus `extra`) when none is chosen. Pass it to `process.spawn(..., env=ext.env())` |
 | `open(path, line=-1, col=0)` | open `path` in a tab, focused, at that place |
 | `current()` | the file shown: `{path, line, col, start, end, text, dirty}` (`text`: what's selected), or null |
 | `editors()` | the open files: `[{path, dirty, current}]` |
@@ -137,6 +139,7 @@ These are the `method` names you pass to `on`:
 | `editor/selection` | `{path, start, end, text}`, sent once the cursor rests (300 ms) |
 | `folder/changed` | `{folder}` |
 | `git/changed` | `{}` |
+| `environment/changed` | `{path, vars}`: another environment was chosen. `environment` (and so `env()`) is already the new one; restart what you run with it |
 
 ### Views
 

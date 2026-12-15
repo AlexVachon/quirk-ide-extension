@@ -22,6 +22,7 @@ ext.run()
 use sys
 use process
 use lsp
+use .environment
 
 ---
 An extension's side of the IDE: `command(id, run)` for its commands,
@@ -35,6 +36,7 @@ struct Extension {
     path: String             // this extension's own folder
     ide_version: String
     settings: Map            // the user's settings ("extensions.<name>.*" ones: the extension's)
+    environment: Map         // the folder's environments: {path: [...], vars: {...}} (environment.quirk: env())
     on_start: Callable       // on_start(): initialized (folder, path, settings known)
     on_stop: Callable        // on_stop(): the IDE stops it (shutdown, exit, or gone) — its own clean-up
     _commands: Map           // id -> run(args)
@@ -54,6 +56,7 @@ struct Extension {
         self.path = ""
         self.ide_version = ""
         self.settings = {}
+        self.environment = {"path": [], "vars": {}}
         self.on_start = null
         self.on_stop = null
         self._commands = {}
@@ -79,7 +82,8 @@ struct Extension {
     "editor/opened", "editor/saved", "editor/closed" ({path}),
     "editor/changed" ({path}: once typing pauses), "editor/selection"
     ({path, start, end, text}: once the cursor rests), "folder/changed"
-    ({folder}), "git/changed" ({}).
+    ({folder}), "git/changed" ({}), "environment/changed" ({path, vars}:
+    another environment chosen — `environment` is already the new one).
     ---
     define on(self, method: String, handler: Callable) -> void {
         if not self._handlers.has(method) { self._handlers[method] = [] }
@@ -406,6 +410,7 @@ struct Extension {
             self.path = p.has("path") ? String(p["path"]) : ""
             self.ide_version = p.has("ide_version") ? String(p["ide_version"]) : ""
             if p.has("settings") and type(p["settings"]) == "Map" { self.settings = p["settings"] }
+            if p.has("environment") { self._set_environment(p["environment"]) }
             if self.on_start != null { self.on_start() }
             return {"commands": self._commands.keys()}
         }
@@ -423,6 +428,7 @@ struct Extension {
     }
 
     define _tell(self, method: String, params: Any) -> void {
+        if method == "environment/changed" { self._set_environment(params) }     // (before its handlers: they see the new one)
         if not self._handlers.has(method) { return }
         for h in self._handlers[method] as List {
             f: Callable = h

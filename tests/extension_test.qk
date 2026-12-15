@@ -90,3 +90,29 @@ define test_later_review_and_stop() -> void {
     ext.handle({"jsonrpc": "2.0", "method": "exit"})
     test.assert_eq(stops.length(), 1)
 }
+
+// The folder's environments: given at initialize, changed by
+// "environment/changed" (its handlers see the new one); env() puts its
+// folders before PATH, then `extra`.
+define test_environment() -> void {
+    got := _new()
+    ext: extension.Extension = got[0]
+    test.assert_eq(ext.env(), Map())                                 // (none: nothing)
+    ext.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"folder": "/work", "path": "/ext", "settings": {},
+                           "environment": {"path": ["/work/.venv/bin"], "vars": {"VIRTUAL_ENV": "/work/.venv"}}}})
+    e := ext.env({"X": "1"})
+    test.assert_eq(e["VIRTUAL_ENV"], "/work/.venv")
+    test.assert_true(String(e["PATH"]).startswith("/work/.venv/bin:"))
+    test.assert_eq(e["X"], "1")
+    seen := []
+    ext.on("environment/changed", fn(p) { seen.append(String(ext.environment["vars"])) })
+    ext.handle({"jsonrpc": "2.0", "method": "environment/changed",
+                "params": {"path": ["/q/bin"], "vars": {"QUIRK_HOME": "/q"}}})
+    test.assert_eq(seen.length(), 1)
+    test.assert_true(seen[0].contains("QUIRK_HOME"))
+    test.assert_false(ext.env().has("VIRTUAL_ENV"))
+    test.assert_eq(ext.env()["QUIRK_HOME"], "/q")
+    ext.handle({"jsonrpc": "2.0", "method": "environment/changed", "params": {"path": [], "vars": {}}})
+    test.assert_eq(ext.env(), Map())
+}
