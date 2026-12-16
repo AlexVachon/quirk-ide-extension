@@ -265,7 +265,8 @@ struct Extension {
     - "markdown" {text}: paragraphs, `code`, **bold**, fenced code
     - "box" {child, background, radius, padding, expand, align: "end"
       (at its row's right: a chat bubble), click (clicked as a button)}
-    - "button" {text or spans, icon (an image's path), tooltip, style:
+    - "button" {text or spans, icon (an image's path, or {light, dark}:
+      the one for the theme), tooltip, style:
       "primary" | "ghost"} — clicked: {event "click"}
     - "input" {placeholder, text, lines (its height in lines), completions:
       [[name, description]] (typing "/" lists them), history: [text]
