@@ -47,6 +47,7 @@ main = "main.qk"                     # run as `quirk run main.qk` in this folder
 publisher = "you"                    # optional: shown on its page and in the list
 icon = "icon.png"                    # optional: its picture there (PNG, relative to this folder); none: a letter tile
 repository = "github.com/you/quirk-ide-hello"   # optional: where it comes from
+categories = ["Snippets"]            # optional: chips on its page
 
 [[commands]]
 id = "hello.say"
@@ -177,12 +178,12 @@ events apart, a `key`. The IDE lays them out by the tab's width (text wraps):
 
 | kind | fields |
 |---|---|
-| `column`, `row` | `children`, `spacing`, `padding`, `expand`; a row's `align: "end"` puts its children at its right, `"center"` in its middle |
+| `column`, `row` | `children`, `spacing`, `padding`, `expand`, `width` (that wide: a side panel); a row's `align: "end"` puts its children at its right, `"center"` in its middle; `valign: "top"`: its children at its top, not lined up on its middle; `stack_below: 760`: narrower than that, its children go one under the other |
 | `scroll` | `children`; `follow`: kept at the bottom as it grows (a transcript) |
-| `text` | `text` (or `spans: [{text, color, weight}]`), `color`, `weight` |
-| `markdown` | `text`: paragraphs, lists, `` `code` ``, `**bold**`, fenced code blocks |
+| `text` | `text` (or `spans: [{text, color, weight, size, link}]`), `color`, `weight`, `size` (in pixels: a title); `lines: 1`: on one line, cut with "…"; a span's `link` (a URL or a file) is opened when clicked |
+| `markdown` | `text`: headings (bigger by level), paragraphs, lists, `` `code` ``, `**bold**`, `*italic*`, `[links](url)` (opened when clicked), `![pictures](file.png)`, fenced code blocks; `base`: the folder relative links and pictures are in (pictures on the web are left out) |
 | `box` | `child` or `children`, `background` (`"none"`: no fill), `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble); `click: true` (and a `key`): clicked like a button, `tooltip` (the buttons in it get their own clicks); `width`: that wide (a tile), `height`: at least that tall, its content in the middle |
-| `button` | `text` or `spans`, `icon` (an image's path, or VS Code's `{"light": path, "dark": path}`: the one for the theme — `light` is drawn on a light background, so make it dark), `tooltip`, `style`: `"primary"` or `"ghost"` |
+| `button` | `text` or `spans`, `icon` (an image's path, or VS Code's `{"light": path, "dark": path}`: the one for the theme — `light` is drawn on a light background, so make it dark), `tooltip`, `style`: `"primary"`, `"ghost"` or `"tab"` (`selected: true`: underlined) |
 | `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click); `mentions: true`: typing `@` lists the open folder's files (fuzzy), Tab or Enter puts `@path ` in; patched with `insert: "text"`, the text goes in at the cursor and the input is focused; `history: [text]` (oldest first): Up on its first line shows the one before, Down on its last the one after (past the newest, what was being typed), and what's sent is added; `changes: true`: each edit sends `change` with the text (a search box); `keys: ["shift+tab"]`: those keys send `key` with the key's name (`ctrl+`, `alt+`, `shift+`, `meta+` then the key) instead of acting in the box |
 | `spacer` | `size` (`expand`: the room left in a row) |
 | `image` | `icon` (a PNG's path, or `{"light": path, "dark": path}`), `size`: its width and height |
