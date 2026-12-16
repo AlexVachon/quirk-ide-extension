@@ -152,10 +152,11 @@ events apart, a `key`. The IDE lays them out by the tab's width (text wraps):
 | `scroll` | `children`; `follow`: kept at the bottom as it grows (a transcript) |
 | `text` | `text` (or `spans: [{text, color, weight}]`), `color`, `weight` |
 | `markdown` | `text`: paragraphs, lists, `` `code` ``, `**bold**`, fenced code blocks |
-| `box` | `child` or `children`, `background`, `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble); `click: true` (and a `key`): clicked like a button, `tooltip` (the buttons in it get their own clicks) |
+| `box` | `child` or `children`, `background` (`"none"`: no fill), `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble); `click: true` (and a `key`): clicked like a button, `tooltip` (the buttons in it get their own clicks) |
 | `button` | `text` or `spans`, `icon` (an image's path, or VS Code's `{"light": path, "dark": path}`: the one for the theme — `light` is drawn on a light background, so make it dark), `tooltip`, `style`: `"primary"` or `"ghost"` |
-| `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click); `mentions: true`: typing `@` lists the open folder's files (fuzzy), Tab or Enter puts `@path ` in; patched with `insert: "text"`, the text goes in at the cursor and the input is focused; `history: [text]` (oldest first): Up on its first line shows the one before, Down on its last the one after (past the newest, what was being typed), and what's sent is added; `changes: true`: each edit sends `change` with the text (a search box) |
-| `spacer` | `size` |
+| `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click); `mentions: true`: typing `@` lists the open folder's files (fuzzy), Tab or Enter puts `@path ` in; patched with `insert: "text"`, the text goes in at the cursor and the input is focused; `history: [text]` (oldest first): Up on its first line shows the one before, Down on its last the one after (past the newest, what was being typed), and what's sent is added; `changes: true`: each edit sends `change` with the text (a search box); `keys: ["shift+tab"]`: those keys send `key` with the key's name (`ctrl+`, `alt+`, `shift+`, `meta+` then the key) instead of acting in the box |
+| `spacer` | `size` (`expand`: the room left in a row) |
+| `diff` | `lines: [[sign, text]]`: a change, in the code font — `"+"` added (on green), `"-"` removed (on red), `" "` kept |
 
 Colours are `"#rrggbb"` or the theme's: `text`, `muted`, `accent`, `error`,
 `warning`, `success`, `surface`, `border`.
