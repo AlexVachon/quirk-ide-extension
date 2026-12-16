@@ -264,12 +264,13 @@ struct Extension {
     - "text" {text, color, weight, wrap} — or {spans: [{text, color}]}
     - "markdown" {text}: paragraphs, `code`, **bold**, fenced code
     - "box" {child, background, radius, padding, expand, align: "end"
-      (at its row's right: a chat bubble)}
+      (at its row's right: a chat bubble), click (clicked as a button)}
     - "button" {text or spans, icon (an image's path), tooltip, style:
       "primary" | "ghost"} — clicked: {event "click"}
     - "input" {placeholder, text, lines (its height in lines), completions:
-      [[name, description]] (typing "/" lists them)} — Enter:
-      {event "submit", value}; Shift+Enter: a new line
+      [[name, description]] (typing "/" lists them), history: [text]
+      (Up / Down), changes (each edit: {event "change", value})} —
+      Enter: {event "submit", value}; Shift+Enter: a new line
     - "spacer" {size, expand}
 
     Colours: "#rrggbb", or the theme's "text", "muted", "accent",
