@@ -31,7 +31,8 @@ ext.run()
 
 The IDE looks for extensions in two places:
 
-- `~/.quirk-ide/extensions/<folder>` for every project;
+- `~/.quirk-ide/extensions/<folder>` for every project. Extensions
+  installed from the library go here too.
 - the open folder's `.quirk-ide/extensions/<folder>` for that project only.
   If both have one with the same name, the project's wins.
 
@@ -43,6 +44,9 @@ description = "Says hello"
 main = "main.qk"                     # run as `quirk run main.qk` in this folder
 # command = ["python3", "ext.py"]    # or any program, instead of main
 # where = "workspace"                # run where the folder is (its WSL distro)
+publisher = "you"                    # optional: shown on its page and in the list
+icon = "icon.png"                    # optional: its picture there (PNG, relative to this folder); none: a letter tile
+repository = "github.com/you/quirk-ide-hello"   # optional: where it comes from
 
 [[commands]]
 id = "hello.say"
@@ -51,6 +55,12 @@ keys = "Ctrl+Alt+H"                  # optional
 when = "editor"                      # optional: where the keys work
 menu = "editor/title"                # optional: also a button at the right end of the editor tabs' row
 icon = "icon.png"                    # the button's image (PNG, relative to this folder); none: the title's first letter
+
+[[settings]]                         # optional: listed on its page (FEATURES); read as ext.settings["greeting"]
+key = "greeting"                     # the setting: "extensions.hello.greeting"
+type = "string"                      # string, bool, number
+default = "hi"
+description = "What it says"
 ```
 
 An extension can also bring languages and snippets: files the IDE reads,
@@ -70,11 +80,30 @@ Its languages win over the IDE's built-in ones, and lose to the user's own
 they go.
 
 If the extension isn't running when one of its commands is run, the IDE
-starts it first. The EXTENSIONS view (Ctrl+Shift+X) shows how each extension
-is doing. From there you can turn one on or off, restart it, open its log
-(its OUTPUT channel, which also gets its stderr) or open its manifest. After
-adding an extension or changing a manifest, run
+starts it first. The EXTENSIONS view (Ctrl+Shift+X) lists the installed
+extensions and the library's. Click one for its page: its README, its
+CHANGELOG and what it brings (FEATURES). From there you can install it,
+update it, turn it on or off, uninstall it, restart it, open its log (its
+OUTPUT channel, which also gets its stderr) or open its manifest. After
+adding an extension by hand or changing a manifest, run
 **Extensions: Restart All Extensions**.
+
+### The library
+
+The library is a git repo with an `index.toml`, by default
+[AlexVachon/quirk-ide-extensions](https://github.com/AlexVachon/quirk-ide-extensions).
+The setting `extensions.gallery` names it. To publish an extension:
+
+1. Put it in its own repo, with `extension.toml` at the top.
+2. Tag each release `vX.Y.Z`, matching `version`. The library offers the
+   newest tag. The IDE checks for updates every 6 hours and installs them,
+   unless that extension's **Auto Update** or the setting
+   `extensions.autoUpdate` is off.
+3. Add it to the index's `index.toml` (that repo's README says how).
+
+**⋯ → Install from Git URL…** installs any repo, e.g.
+`github.com/you/repo@v1.2.0`. If the extension's `quirk.toml` has
+`[deps]`, the IDE runs `quirk install` in it before its first start.
 
 In the IDE, **Extensions: New Extension...** writes a new one to start
 from (a language, commands, or both). [examples/hello](examples/hello) is a complete extension. Copy the folder into
@@ -148,14 +177,15 @@ events apart, a `key`. The IDE lays them out by the tab's width (text wraps):
 
 | kind | fields |
 |---|---|
-| `column`, `row` | `children`, `spacing`, `padding`, `expand`; a row's `align: "end"` puts its children at its right |
+| `column`, `row` | `children`, `spacing`, `padding`, `expand`; a row's `align: "end"` puts its children at its right, `"center"` in its middle |
 | `scroll` | `children`; `follow`: kept at the bottom as it grows (a transcript) |
 | `text` | `text` (or `spans: [{text, color, weight}]`), `color`, `weight` |
 | `markdown` | `text`: paragraphs, lists, `` `code` ``, `**bold**`, fenced code blocks |
-| `box` | `child` or `children`, `background` (`"none"`: no fill), `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble); `click: true` (and a `key`): clicked like a button, `tooltip` (the buttons in it get their own clicks) |
+| `box` | `child` or `children`, `background` (`"none"`: no fill), `border`, `radius`, `padding`; `align: "end"`: as wide as its content, at the right (a chat bubble); `click: true` (and a `key`): clicked like a button, `tooltip` (the buttons in it get their own clicks); `width`: that wide (a tile), `height`: at least that tall, its content in the middle |
 | `button` | `text` or `spans`, `icon` (an image's path, or VS Code's `{"light": path, "dark": path}`: the one for the theme — `light` is drawn on a light background, so make it dark), `tooltip`, `style`: `"primary"` or `"ghost"` |
 | `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click); `mentions: true`: typing `@` lists the open folder's files (fuzzy), Tab or Enter puts `@path ` in; patched with `insert: "text"`, the text goes in at the cursor and the input is focused; `history: [text]` (oldest first): Up on its first line shows the one before, Down on its last the one after (past the newest, what was being typed), and what's sent is added; `changes: true`: each edit sends `change` with the text (a search box); `keys: ["shift+tab"]`: those keys send `key` with the key's name (`ctrl+`, `alt+`, `shift+`, `meta+` then the key) instead of acting in the box |
 | `spacer` | `size` (`expand`: the room left in a row) |
+| `image` | `icon` (a PNG's path, or `{"light": path, "dark": path}`), `size`: its width and height |
 | `diff` | `lines: [[sign, text]]`: a change, in the code font — `"+"` added (on green), `"-"` removed (on red), `" "` kept |
 
 Colours are `"#rrggbb"` or the theme's: `text`, `muted`, `accent`, `error`,
