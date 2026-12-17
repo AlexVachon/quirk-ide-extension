@@ -203,6 +203,8 @@ events apart, a `key`. The IDE lays them out by the tab's width (text wraps):
 | `input` | `placeholder`, `text`, `lines` (its height); Enter sends `submit`, Shift+Enter is a new line; `completions: [[name, description]]`: typing `/` lists the names that match (Up / Down, Tab or Enter, a click); `mentions: true`: typing `@` lists the open folder's files (fuzzy), Tab or Enter puts `@path ` in; patched with `insert: "text"`, the text goes in at the cursor and the input is focused; `history: [text]` (oldest first): Up on its first line shows the one before, Down on its last the one after (past the newest, what was being typed), and what's sent is added; `changes: true`: each edit sends `change` with the text (a search box); `keys: ["shift+tab"]`: those keys send `key` with the key's name (`ctrl+`, `alt+`, `shift+`, `meta+` then the key) instead of acting in the box; `pictures: true`: Ctrl+V of a picture (a screenshot; the clipboard without text) sends `picture` with the PNG in base64 — the extension's own copy, wherever it runs (needs Quirk 7.138.0 under the IDE) |
 | `spacer` | `size` (`expand`: the room left in a row) |
 | `image` | `icon` (a PNG's path, or `{"light": path, "dark": path}`), `size`: its width and height |
+| `toggle` | a switch: `key`, `value` (true / false), `tooltip`; clicked, sends `change` with `"true"` or `"false"` and is drawn so at once |
+| `slider` | `key`, `steps` (how many stops, dotted on its track), `value` (the stop it's at, from 0), `width`; clicked or dragged, sends `change` with the stop (`"0"`, `"1"`...) |
 | `diff` | `lines: [[sign, text]]`: a change, in the code font — `"+"` added (on green), `"-"` removed (on red), `" "` kept |
 
 Colours are `"#rrggbb"` or the theme's: `text`, `muted`, `accent`, `error`,
@@ -246,6 +248,14 @@ the API table:
   Answered with the index picked, -1 when it's closed without one.
   Ask with `ext.request_later("input/menu", ...)`; an older IDE (before
   Quirk 7.139.0) answers with an error: fall back to `input/pick`;
+- `view/popover` `{view, key, root, id, width}`: a panel of nodes
+  (`root`) over view `view`, above its node `key` (an input: its frame;
+  a button) and as wide as it (`width` at least), below it when there's
+  no room above — VS Code's model picker. Its nodes' events are the
+  view's; Escape or a click outside closes it and sends `closed` on `id`
+  (default `"popover"`). Sent again while it's open: its nodes replaced.
+  `view/popover_close` `{view}` closes it (nothing sent). An IDE before
+  Quirk IDE's popovers answers with an error;
 - `terminal/open`;
 - `problems/list`;
 - `diff/show`, `diff/review` (answered `{accepted, text}` once the user
