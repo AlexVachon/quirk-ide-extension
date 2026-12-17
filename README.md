@@ -239,6 +239,13 @@ the API table:
   `editor/edit`, `editor/save`;
 - `commands/run`;
 - `input/ask`, `input/pick`;
+- `input/menu` `{view, key, items}`: a menu under the button `key` of
+  view `view` (at the mouse if it isn't shown), as wide as it, above it
+  when there's no room below; `items` are `{text, detail, checked,
+  enabled}` (`detail` a dimmer second line, `checked` a ✓) or `"-"`.
+  Answered with the index picked, -1 when it's closed without one.
+  Ask with `ext.request_later("input/menu", ...)`; an older IDE (before
+  Quirk 7.139.0) answers with an error: fall back to `input/pick`;
 - `terminal/open`;
 - `problems/list`;
 - `diff/show`, `diff/review` (answered `{accepted, text}` once the user
