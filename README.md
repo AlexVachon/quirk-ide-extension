@@ -56,6 +56,7 @@ keys = "Ctrl+Alt+H"                  # optional
 when = "editor"                      # optional: where the keys work
 menu = "editor/title"                # optional: also a button at the right end of the editor tabs' row (or a list of places, below)
 icon = "icon.png"                    # the button's image (PNG, relative to this folder); none: the title's first letter
+opens = "hello.view"                 # optional: the view it opens — run while the extension starts, its tab is split beside the file at once ("Starting Hello...") and becomes the view when it opens it (closed if it doesn't)
 
 [[commands]]
 id = "hello.fix"
