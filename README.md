@@ -54,8 +54,13 @@ id = "hello.say"
 title = "Hello: Say Hello"
 keys = "Ctrl+Alt+H"                  # optional
 when = "editor"                      # optional: where the keys work
-menu = "editor/title"                # optional: also a button at the right end of the editor tabs' row
+menu = "editor/title"                # optional: also a button at the right end of the editor tabs' row (or a list of places, below)
 icon = "icon.png"                    # the button's image (PNG, relative to this folder); none: the title's first letter
+
+[[commands]]
+id = "hello.fix"
+title = "Hello: Fix It"
+menu = ["editor/quickfix", "problems/context"]   # for a problem: run with it as `args` (below)
 
 [[settings]]                         # optional: listed on its page (FEATURES); read as ext.settings["greeting"]
 key = "greeting"                     # the setting: "extensions.hello.greeting"
@@ -63,6 +68,17 @@ type = "string"                      # string, bool, number
 default = "hi"
 description = "What it says"
 ```
+
+A command's `menu` places:
+
+| Place | Where | `args` |
+|---|---|---|
+| `"editor/title"` | a button at the right end of the editor tabs' row | `null` |
+| `"editor/quickfix"` | the lightbulb's menu (Ctrl+.) on a line with a problem | the problem (the line's first error, else its first problem) |
+| `"problems/context"` | a problem's right-click in Problems | that problem |
+
+A problem is `{path, line, col, message, severity}`: `line` and `col` from
+0, `severity` `"error"`, `"warning"` or `"note"`.
 
 An extension can also bring languages and snippets: files the IDE reads,
 in the same formats as its own (`assets/languages/*.toml`, VS Code's
