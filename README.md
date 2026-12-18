@@ -258,6 +258,13 @@ the API table:
   `center: true`: in the middle of the view instead, as wide as its nodes
   (at most the view's), the window dimmed and a × at its corner — a
   picture's preview (`{"kind": "image", "icon": path, "fit": "contain"}`).
+  A root `column` whose first child is an `input`: a search box at its
+  top, typed in while it's open (its `change` / `submit` events, as the
+  view's inputs; sent again, it keeps what was typed), and `height`: the
+  rest scrolled past that many pixels — a list to pick from under a
+  button (the chat's past conversations). A popover for a `button`
+  closes when that button is clicked again. It stays inside the view,
+  its right edge at the button's when there's no room on the right.
   `view/popover_close` `{view}` closes it (nothing sent). An IDE before
   Quirk IDE's popovers answers with an error;
 - `terminal/open`;
